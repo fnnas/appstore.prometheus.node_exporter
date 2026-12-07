@@ -10,6 +10,14 @@ concurrency:
 on:
   workflow_dispatch:
     inputs:
+      sign_fnnas:
+        description: Build the fnOS-signed FPK
+        type: boolean
+        default: false
+      sign_fygonas:
+        description: Build the Fygo OS-signed FPK
+        type: boolean
+        default: false
       make_release:
         description: 'Do you want to create a release?'
         required: true
@@ -29,20 +37,32 @@ jobs:
       - run: echo "All set!"
   pack-amd64:
     uses: ./.github/workflows/pack_amd64.yml
-    secrets: inherit
     needs:
       - setup
     with:
       target_version: ${{ needs.setup.outputs.target_version }}
       this_pack_manifest_version: ${{ needs.setup.outputs.this_pack_manifest_version }}
+      sign_fnnas: ${{ inputs.sign_fnnas }}
+      sign_fygonas: ${{ inputs.sign_fygonas }}
+    secrets:
+      FPK_SIGNING_KEY: ${{ secrets.FPK_SIGNING_KEY }}
+      FPK_SIGNING_CERT: ${{ secrets.FPK_SIGNING_CERT }}
+      FYGO_FPK_SIGNING_KEY: ${{ secrets.FYGO_FPK_SIGNING_KEY }}
+      FYGO_FPK_SIGNING_CERT: ${{ secrets.FYGO_FPK_SIGNING_CERT }}
   pack-arm64:
     uses: ./.github/workflows/pack_arm64.yml
-    secrets: inherit
     needs:
       - setup
     with:
       target_version: ${{ needs.setup.outputs.target_version }}
       this_pack_manifest_version: ${{ needs.setup.outputs.this_pack_manifest_version }}
+      sign_fnnas: ${{ inputs.sign_fnnas }}
+      sign_fygonas: ${{ inputs.sign_fygonas }}
+    secrets:
+      FPK_SIGNING_KEY: ${{ secrets.FPK_SIGNING_KEY }}
+      FPK_SIGNING_CERT: ${{ secrets.FPK_SIGNING_CERT }}
+      FYGO_FPK_SIGNING_KEY: ${{ secrets.FYGO_FPK_SIGNING_KEY }}
+      FYGO_FPK_SIGNING_CERT: ${{ secrets.FYGO_FPK_SIGNING_CERT }}
   upload-package:
     runs-on: ubuntu-latest
     needs:

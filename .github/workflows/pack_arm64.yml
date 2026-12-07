@@ -15,6 +15,21 @@ on:
         required: true
         type: string
         default: ""
+      sign_fnnas:
+        type: boolean
+        default: false
+      sign_fygonas:
+        type: boolean
+        default: false
+    secrets:
+      FPK_SIGNING_KEY:
+        required: false
+      FPK_SIGNING_CERT:
+        required: false
+      FYGO_FPK_SIGNING_KEY:
+        required: false
+      FYGO_FPK_SIGNING_CERT:
+        required: false
 jobs:
   build_appstore_package_amd64:
     runs-on: ubuntu-latest
@@ -59,3 +74,16 @@ jobs:
         with:
           name: appstore.prometheus.node_exporter.${{ env.this_pack_manifest_version }}.${{ env.target_pack_arch }}.tgz
           path: appstore.prometheus.node_exporter.${{ env.this_pack_manifest_version }}.${{ env.target_pack_arch }}.tgz
+      - name: Sign requested FPK variants
+        if: ${{ inputs.sign_fnnas || inputs.sign_fygonas }}
+        uses: ./.github/actions/fpk-variants
+        with:
+          package_stem: appstore.prometheus.node_exporter.${{ inputs.this_pack_manifest_version }}.arm64
+          unsigned_package: appstore.prometheus.node_exporter.${{ inputs.this_pack_manifest_version }}.arm64.tgz
+          payload_root: node_exporter
+          sign_fnnas: ${{ inputs.sign_fnnas }}
+          sign_fygonas: ${{ inputs.sign_fygonas }}
+          FPK_SIGNING_KEY: ${{ inputs.sign_fnnas && secrets.FPK_SIGNING_KEY || '' }}
+          FPK_SIGNING_CERT: ${{ inputs.sign_fnnas && secrets.FPK_SIGNING_CERT || '' }}
+          FYGO_FPK_SIGNING_KEY: ${{ inputs.sign_fygonas && secrets.FYGO_FPK_SIGNING_KEY || '' }}
+          FYGO_FPK_SIGNING_CERT: ${{ inputs.sign_fygonas && secrets.FYGO_FPK_SIGNING_CERT || '' }}
