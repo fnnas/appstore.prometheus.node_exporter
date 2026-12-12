@@ -135,9 +135,8 @@ scrape_configs:
 1. `setup` 输出目标版本和应用包版本。
 2. `pack-amd64` 调用 `.github/workflows/pack_amd64.yml` 构建 amd64 包。
 3. `pack-arm64` 调用 `.github/workflows/pack_arm64.yml` 构建 arm64 包。
-4. `upload-package` 下载所有构建产物，汇总到 `release-assets` 目录。
-5. 生成 `SHA256SUMS.txt`。
-6. 当 `make_release=true` 时，创建预发布版本并上传所有产物。
+4. 仅当 `make_release=true` 时，`upload-package` 才将各架构产物下载到 `release-assets` 目录。
+5. 发布任务生成 `SHA256SUMS.txt`，创建预发布版本并上传所有产物。
 
 ### 架构包构建
 

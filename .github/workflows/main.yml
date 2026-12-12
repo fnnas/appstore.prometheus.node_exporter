@@ -64,67 +64,23 @@ jobs:
       FYGO_FPK_SIGNING_KEY: ${{ secrets.FYGO_FPK_SIGNING_KEY }}
       FYGO_FPK_SIGNING_CERT: ${{ secrets.FYGO_FPK_SIGNING_CERT }}
   upload-package:
+    if: ${{ inputs.make_release }}
     runs-on: ubuntu-latest
-    needs:
-      - pack-amd64
-      - pack-arm64
+    needs: [pack-amd64, pack-arm64]
     steps:
-     - name: Check out repository code
-       uses: actions/checkout@v4
-     - name: List files in the repository
-       run: |
-         pwd
-         ls -l
-
-     - name: Download Artifacts
-       uses: actions/download-artifact@v4
-       with:
-         path: release-artifacts-${{ github.run_id }}
-     - name: Prepare Artifacts for Upload
-       run: |
-         # Create a new directory for release assets
-         mkdir -p release-assets
-         
-         # Find and copy all artifacts to a flat directory structure
-         find ./release-artifacts-${{ github.run_id }} -type f -exec cp -v {} ./release-assets \;
-         
-         # Generate checksums
-         cd release-assets
-         sha256sum * > SHA256SUMS.txt
-         cd ..
-         
-         echo "Artifacts prepared for upload:"
-         ls -lh ./release-assets
-
-     - name: Create GitHub Release
-       if: ${{ inputs.make_release }}
-       uses: actions/create-release@v1
-       env:
-         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-       with:
-         tag_name: ${{ env.this_pack_manifest_version }}
-         prerelease: true
-         release_name: "${{ env.this_pack_manifest_version }}"
-
-     - name: Upload Release Assets
-       if: ${{ inputs.make_release }}
-       env:
-         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-       run: |
-         echo "Uploading release assets..."
-         
-         # Upload all files in the release-assets directory
-         for file in ./release-assets/*; do
-           echo "Uploading $file"
-           gh release upload "${{ env.this_pack_manifest_version }}" "$file" || echo "Failed to upload $file"
-         done
-         
-         echo "Upload completed!"
-
-     - name: Verify Uploaded Assets
-       env:
-         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-       if: ${{ inputs.make_release }}
-       run: |
-         echo "Uploaded assets:"
-         gh release view "${{ env.this_pack_manifest_version }}" --json assets -q '.assets[].name'
+      - name: Download release packages
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Generate checksums
+        working-directory: release-assets
+        run: sha256sum -- * > SHA256SUMS.txt
+      - name: Create prerelease and upload assets
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE_VERSION: ${{ env.this_pack_manifest_version }}
+        run: |
+          gh release create "$PACKAGE_VERSION" release-assets/* \
+            --target "$GITHUB_SHA" --prerelease --title "${PACKAGE_VERSION}"

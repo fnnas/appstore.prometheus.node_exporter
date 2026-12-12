@@ -10,11 +10,9 @@ on:
       target_version:
         required: true
         type: string
-        default: ""
       this_pack_manifest_version:
         required: true
         type: string
-        default: ""
       sign_fnnas:
         type: boolean
         default: false
@@ -42,19 +40,28 @@ jobs:
     steps:
       - name: Check out repository code
         uses: actions/checkout@v4
-      - name: List files in the repository
+      - name: Cache upstream archive
+        uses: actions/cache@v4
+        with:
+          path: tmp/downloads/${{ inputs.target_version }}/node_exporter-${{ inputs.target_version }}.linux-${{ env.target_pack_arch }}.tar.gz
+          key: node_exporter-release-v1-${{ runner.os }}-${{ env.target_pack_arch }}-${{ inputs.target_version }}
+      - name: Verify archive and extract executable
+        shell: bash
+        env:
+          ARCHIVE: tmp/downloads/${{ inputs.target_version }}/node_exporter-${{ inputs.target_version }}.linux-${{ env.target_pack_arch }}.tar.gz
         run: |
-          pwd
-          ls -l
-      - name: 下载压缩文件
-        run: |
-          wget https://github.com/prometheus/node_exporter/releases/download/v${{ env.target_version }}/node_exporter-${{ env.target_version }}.linux-${{ env.target_pack_arch }}.tar.gz
-      - name: 解压压缩文件
-        run: |
-          tar -zxvf node_exporter-${{ env.target_version }}.linux-${{ env.target_pack_arch }}.tar.gz
-      - name: 移动node_exporter可执行文件
-        run: |
-          mv node_exporter-${{ env.target_version }}.linux-${{ env.target_pack_arch }}/node_exporter ./app/node_exporter
+          base="https://github.com/prometheus/node_exporter/releases/download/v$target_version"
+          file=${ARCHIVE##*/}
+          mkdir -p "$(dirname "$ARCHIVE")"
+          digest=$(curl -fsSL --retry 3 "$base/sha256sums.txt" | awk -v file="$file" '$2 == file {print $1}')
+          [[ $digest =~ ^[a-fA-F0-9]{64}$ ]] || { echo "Invalid checksum for $file" >&2; exit 1; }
+          verify() { printf '%s  %s\n' "$digest" "$1" | sha256sum --check --strict; }
+          if [[ ! -f "$ARCHIVE" ]] || ! verify "$ARCHIVE"; then
+            curl -fsSL --retry 3 "$base/$file" -o "$ARCHIVE.part"
+            verify "$ARCHIVE.part"
+            mv "$ARCHIVE.part" "$ARCHIVE"
+          fi
+          tar -xzf "$ARCHIVE" -C app --strip-components=1 "${file%.tar.gz}/node_exporter"
       - name: 替换架构及版本号信息
         run: |
           sed "s/target_version/${{ env.target_version }}/g" -i ./node_exporter/manifest
@@ -62,16 +69,18 @@ jobs:
           sed "s/this_pack_manifest_version/${{ env.this_pack_manifest_version }}/g" -i ./node_exporter/manifest
           sed "s/this_pack_manifest_arch/x86_64/g" -i ./node_exporter/manifest
           sed "s/this_pack_manifest_platform/x86/g" -i ./node_exporter/manifest
-      - name: 打包app.tgz
+      - name: Package application
+        shell: bash
         run: |
-          tar zcvf app.tgz app ui
-          mv app.tgz node_exporter/
-      - name: 打包package
-        run: |
-          tar zcvf appstore.prometheus.node_exporter.${{ env.this_pack_manifest_version }}.${{ env.target_pack_arch }}.tgz node_exporter
+          compressor=gzip
+          if command -v pigz >/dev/null; then compressor=pigz; fi
+          tar -I "$compressor" -cf node_exporter/app.tgz app ui
+          tar -I "$compressor -1" -cf "appstore.prometheus.node_exporter.${{ env.this_pack_manifest_version }}.${{ env.target_pack_arch }}.tgz" node_exporter
       - name: 上传应用包
-        uses: actions/upload-artifact@master
+        uses: actions/upload-artifact@v4
         with:
+          compression-level: 0
+          if-no-files-found: error
           name: appstore.prometheus.node_exporter.${{ env.this_pack_manifest_version }}.${{ env.target_pack_arch }}.tgz
           path: appstore.prometheus.node_exporter.${{ env.this_pack_manifest_version }}.${{ env.target_pack_arch }}.tgz
       - name: Sign requested FPK variants
