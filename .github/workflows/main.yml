@@ -25,23 +25,14 @@ on:
         default: false
 env:
   GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-  target_version: "1.13.1"
-  this_pack_manifest_version: "1.13.1-1"
+  target_version: &target_version "1.13.1"
+  this_pack_manifest_version: &this_pack_manifest_version "1.13.1-1"
 jobs:
-  setup:
-    runs-on: ubuntu-latest
-    outputs:
-      target_version: ${{ env.target_version }}
-      this_pack_manifest_version: ${{ env.this_pack_manifest_version }}
-    steps:
-      - run: echo "All set!"
   pack-amd64:
     uses: ./.github/workflows/pack_amd64.yml
-    needs:
-      - setup
     with:
-      target_version: ${{ needs.setup.outputs.target_version }}
-      this_pack_manifest_version: ${{ needs.setup.outputs.this_pack_manifest_version }}
+      target_version: *target_version
+      this_pack_manifest_version: *this_pack_manifest_version
       sign_fnnas: ${{ inputs.sign_fnnas }}
       sign_fygonas: ${{ inputs.sign_fygonas }}
     secrets:
@@ -51,11 +42,9 @@ jobs:
       FYGO_FPK_SIGNING_CERT: ${{ secrets.FYGO_FPK_SIGNING_CERT }}
   pack-arm64:
     uses: ./.github/workflows/pack_arm64.yml
-    needs:
-      - setup
     with:
-      target_version: ${{ needs.setup.outputs.target_version }}
-      this_pack_manifest_version: ${{ needs.setup.outputs.this_pack_manifest_version }}
+      target_version: *target_version
+      this_pack_manifest_version: *this_pack_manifest_version
       sign_fnnas: ${{ inputs.sign_fnnas }}
       sign_fygonas: ${{ inputs.sign_fygonas }}
     secrets:
@@ -75,7 +64,9 @@ jobs:
           merge-multiple: true
       - name: Generate checksums
         working-directory: release-assets
-        run: sha256sum -- * > SHA256SUMS.txt
+        shell: bash
+        run: |
+          printf '%s\0' appstore.* | xargs -0 -n1 -P4 sha256sum -- | LC_ALL=C sort -k2 > SHA256SUMS.txt
       - name: Create prerelease and upload assets
         env:
           GH_REPO: ${{ github.repository }}

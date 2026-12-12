@@ -132,7 +132,7 @@ scrape_configs:
 
 执行流程：
 
-1. `setup` 输出目标版本和应用包版本。
+1. 两个架构直接引用 `main.yml` 中的版本号，并行启动构建。
 2. `pack-amd64` 调用 `.github/workflows/pack_amd64.yml` 构建 amd64 包。
 3. `pack-arm64` 调用 `.github/workflows/pack_arm64.yml` 构建 arm64 包。
 4. 仅当 `make_release=true` 时，`upload-package` 才将各架构产物下载到 `release-assets` 目录。

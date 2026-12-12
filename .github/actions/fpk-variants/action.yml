@@ -47,16 +47,36 @@ runs:
         python -m pip install 'cryptography>=42'
         python -B -m unittest discover -s test -p 'test_sign_fpk.py'
 
-    - name: Sign and verify fnOS FPK
-      if: ${{ inputs.sign_fnnas == 'true' }}
+    - name: Sign and verify requested packages in parallel
       shell: bash
       env:
         UNSIGNED_PACKAGE: ${{ inputs.unsigned_package }}
         PAYLOAD_ROOT: ${{ inputs.payload_root }}
         PACKAGE_STEM: ${{ inputs.package_stem }}
+        SIGN_FNNAS: ${{ inputs.sign_fnnas }}
+        SIGN_FYGONAS: ${{ inputs.sign_fygonas }}
         FPK_SIGNING_KEY_PEM: ${{ inputs.FPK_SIGNING_KEY }}
         FPK_SIGNING_CERT_PEM: ${{ inputs.FPK_SIGNING_CERT }}
-      run: bash scripts/ci-sign-fpk.sh fnOS "$UNSIGNED_PACKAGE" "$PACKAGE_STEM.fnos.fpk" "$PAYLOAD_ROOT"
+        FYGO_KEY_PEM: ${{ inputs.FYGO_FPK_SIGNING_KEY }}
+        FYGO_CERT_PEM: ${{ inputs.FYGO_FPK_SIGNING_CERT }}
+      run: |
+        # Each signer receives only its own credentials and writes a distinct file.
+        export -n FYGO_KEY_PEM FYGO_CERT_PEM
+        pids=()
+        if [[ $SIGN_FNNAS == true ]]; then
+          bash scripts/ci-sign-fpk.sh fnOS "$UNSIGNED_PACKAGE" "$PACKAGE_STEM.fnos.fpk" "$PAYLOAD_ROOT" &
+          pids+=("$!")
+        fi
+        if [[ $SIGN_FYGONAS == true ]]; then
+          FPK_SIGNING_KEY_PEM="$FYGO_KEY_PEM" FPK_SIGNING_CERT_PEM="$FYGO_CERT_PEM" \
+            bash scripts/ci-sign-fpk.sh FygoOS "$UNSIGNED_PACKAGE" "$PACKAGE_STEM.fygo.fpk" "$PAYLOAD_ROOT" &
+          pids+=("$!")
+        fi
+        status=0
+        for pid in "${pids[@]}"; do
+          wait "$pid" || status=1
+        done
+        exit "$status"
 
     - name: Upload fnOS FPK
       if: ${{ inputs.sign_fnnas == 'true' }}
@@ -66,17 +86,6 @@ runs:
         path: ${{ inputs.package_stem }}.fnos.fpk
         if-no-files-found: error
         compression-level: 0
-
-    - name: Sign and verify Fygo OS FPK
-      if: ${{ inputs.sign_fygonas == 'true' }}
-      shell: bash
-      env:
-        UNSIGNED_PACKAGE: ${{ inputs.unsigned_package }}
-        PAYLOAD_ROOT: ${{ inputs.payload_root }}
-        PACKAGE_STEM: ${{ inputs.package_stem }}
-        FPK_SIGNING_KEY_PEM: ${{ inputs.FYGO_FPK_SIGNING_KEY }}
-        FPK_SIGNING_CERT_PEM: ${{ inputs.FYGO_FPK_SIGNING_CERT }}
-      run: bash scripts/ci-sign-fpk.sh FygoOS "$UNSIGNED_PACKAGE" "$PACKAGE_STEM.fygo.fpk" "$PAYLOAD_ROOT"
 
     - name: Upload Fygo OS FPK
       if: ${{ inputs.sign_fygonas == 'true' }}
