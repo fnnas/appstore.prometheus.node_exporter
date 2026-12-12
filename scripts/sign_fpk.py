@@ -265,7 +265,8 @@ def sign_archive(source, output, key_pem, certificate_pem, platform, payload_roo
     if payload_root:
         validate_payload_path(payload_root)
     with temporary_sibling(output) as package:
-        with tarfile.open(package, "w:gz", compresslevel=1) as destination:
+        # app.tgz is already compressed. Keep the gzip wrapper without deflating it again.
+        with tarfile.open(package, "w:gz", compresslevel=0, copybufsize=256 * 1024) as destination:
             append_signed_payload(source, destination, key_pem, certificate_pem, platform, payload_root)
         with package.open("rb") as stream:
             verify_fpk(stream, certificate_pem)

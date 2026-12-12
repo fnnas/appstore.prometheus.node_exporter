@@ -172,6 +172,21 @@ class FpkSigningTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "Unexpected entry outside"):
                     sign_archive(source, output, self.key_pem, self.cert_pem, "fnOS", wrapper)
 
+    def test_signed_archive_preserves_large_nested_payload(self):
+        import random
+
+        data = archive({"app/binary": random.Random(42).randbytes(768 * 1024 + 17)})
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "unsigned.tgz"
+            output = Path(directory) / "signed.fpk"
+            source.write_bytes(archive({"package/manifest": self.files["manifest"],
+                                        "package/app.tgz": data}))
+            sign_archive(source, output, self.key_pem, self.cert_pem, "fnOS", "package")
+            with tarfile.open(output, "r:gz") as signed:
+                self.assertEqual(signed.extractfile("app.tgz").read(), data)
+            with output.open("rb") as stream:
+                verify_fpk(stream, self.cert_pem)
+
     def test_rejects_non_root_layout_and_existing_metadata(self):
         with tempfile.TemporaryDirectory() as temporary:
             source = Path(temporary, "package.unsigned.fpk")
