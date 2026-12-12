@@ -74,8 +74,8 @@ jobs:
         run: |
           compressor=gzip
           if command -v pigz >/dev/null; then compressor=pigz; fi
-          tar -I "$compressor" -cf node_exporter/app.tgz app ui
-          tar -I "$compressor -1" -cf "appstore.prometheus.node_exporter.${{ env.this_pack_manifest_version }}.${{ env.target_pack_arch }}.tgz" node_exporter
+          tar -I "$compressor -9" -cf node_exporter/app.tgz app ui
+          tar -I "$compressor -9" -cf "appstore.prometheus.node_exporter.${{ env.this_pack_manifest_version }}.${{ env.target_pack_arch }}.tgz" node_exporter
       - name: 上传应用包
         uses: actions/upload-artifact@v4
         with:
